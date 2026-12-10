@@ -36,6 +36,19 @@ Deno.serve(async (req) => {
   const apiKey = Deno.env.get("LLM_API_KEY");
   if (!apiKey) return json({ error: "Falta configurar LLM_API_KEY en el servidor." }, 500);
 
+  // Acceso restringido: solo usuarios cuyo email este en ALLOWED_EMAILS (el LLM tiene costo).
+  const allowed = (Deno.env.get("ALLOWED_EMAILS") ?? "")
+    .split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
+  const token = req.headers.get("Authorization")?.replace(/^Bearer\s+/i, "") ?? "";
+  const authClient = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
+    auth: { persistSession: false },
+  });
+  const { data: who } = token ? await authClient.auth.getUser(token) : { data: { user: null } };
+  const email = who.user?.email?.toLowerCase();
+  if (!email || (allowed.length > 0 && !allowed.includes(email))) {
+    return json({ error: "Por ahora el analisis con IA esta restringido. Inicia sesion con una cuenta autorizada." }, 403);
+  }
+
   let url: unknown;
   try {
     ({ url } = await req.json());
@@ -57,7 +70,9 @@ Deno.serve(async (req) => {
       {
         apiKey,
         model: Deno.env.get("LLM_MODEL") ??
-          (apiKey.startsWith("gsk_")
+          (apiKey.startsWith("sk-ant-")
+            ? "claude-sonnet-4-5"
+            : apiKey.startsWith("gsk_")
             ? "llama-3.3-70b-versatile"
             : apiKey.startsWith("sk-or-")
             ? "google/gemini-2.5-flash"

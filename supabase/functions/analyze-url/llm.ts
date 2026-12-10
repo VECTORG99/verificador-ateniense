@@ -59,8 +59,46 @@ export function parseJsonLoose(s: string): unknown {
   }
 }
 
+export function isAnthropic(key: string): boolean {
+  return key.startsWith("sk-ant-");
+}
+
 export function isOpenAICompat(key: string): boolean {
-  return /^(gsk_|sk-|csk-)/.test(key);
+  return !isAnthropic(key) && /^(gsk_|sk-|csk-)/.test(key);
+}
+
+/** Claude: salida estructurada forzando una herramienta cuyo input_schema es el schema. */
+async function callAnthropic(cfg: Cfg, prompt: string, schema: JsonSchema, timeoutMs: number): Promise<unknown> {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      signal: ctrl.signal,
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": cfg.apiKey,
+        "anthropic-version": "2023-06-01",
+      },
+      body: JSON.stringify({
+        model: cfg.model,
+        max_tokens: 4000,
+        temperature: 0.2,
+        system: SYSTEM_PROMPT,
+        tools: [{ name: "responder", description: "Entrega el resultado estructurado", input_schema: schema }],
+        tool_choice: { type: "tool", name: "responder" },
+        messages: [{ role: "user", content: prompt }],
+      }),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(`Claude ${res.status}: ${json?.error?.message ?? "error"}`);
+    // deno-lint-ignore no-explicit-any
+    const block = (json.content ?? []).find((b: any) => b.type === "tool_use");
+    if (!block) throw new Error("Claude no devolvio tool_use");
+    return block.input;
+  } finally {
+    clearTimeout(t);
+  }
 }
 
 function openaiBase(key: string): string {
@@ -109,6 +147,18 @@ export async function generateJson<T>(
   let lastErr = "";
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
+      if (isAnthropic(cfg.apiKey)) {
+        const d = await callAnthropic(
+          cfg,
+          attempt === 0 ? prompt : `${prompt}\n\nATENCION: tu respuesta anterior no cumplio el schema (${lastErr}). Corrige.`,
+          schema,
+          timeoutMs,
+        );
+        const e = validate(d, schema);
+        if (e.length === 0) return d as T;
+        lastErr = e.slice(0, 5).join("; ");
+        continue;
+      }
       if (isOpenAICompat(cfg.apiKey)) {
         const txt = await callOpenAI(
           cfg,
@@ -153,7 +203,7 @@ export type Candidate = { url: string; medio?: string; titulo?: string };
 
 /** Busqueda web con grounding: devuelve URLs candidatas (texto del modelo + fuentes de grounding). */
 export async function searchRelated(cfg: Cfg, prompt: string, timeoutMs = 30000): Promise<Candidate[]> {
-  if (isOpenAICompat(cfg.apiKey)) return [];
+  if (isOpenAICompat(cfg.apiKey) || isAnthropic(cfg.apiKey)) return [];
   const r = await callGemini(cfg, {
     systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
     contents: [{ role: "user", parts: [{ text: prompt }] }],
