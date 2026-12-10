@@ -6,7 +6,7 @@ import { ARTICLE_ANALYSIS_SCHEMA, STORY_SUMMARY_SCHEMA } from "./schemas.ts";
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
-type Cfg = { apiKey: string; model: string };
+type Cfg = { apiKey: string; model: string; ai: boolean };
 type Embed = (text: string) => Promise<number[] | null>;
 type Log = (step: string, extra?: unknown) => void;
 
@@ -184,7 +184,7 @@ export async function analyzeUrl(
   // 3) buscar cobertura en otros medios
   log("buscando_otros_medios");
   let candidates: Candidate[] = [];
-  try {
+  if (cfg.ai) try {
     candidates = await searchRelated(cfg, relatedPrompt(origin, originOutlet?.nombre ?? cleanSiteName(origin.sitio, origin.dominio)), 35000);
   } catch (e) {
     log("busqueda_fallo", String(e));
@@ -259,6 +259,7 @@ export async function analyzeUrl(
     const { data: existing } = await db.from("articles").select("id, analyses(*)").eq("url", art.url).maybeSingle();
     const prev = existing?.analyses?.[0] ?? (Array.isArray(existing?.analyses) ? null : existing?.analyses);
     if (prev) return { reused: true, an: null as ArticleAnalysis | null, prev };
+    if (!cfg.ai) return { reused: false, an: null, prev: null };
     try {
       const an = await withTimeout(
         generateJson<ArticleAnalysis>(cfg, analysisPrompt(art, outlet.nombre), ARTICLE_ANALYSIS_SCHEMA, 20000),
@@ -272,14 +273,22 @@ export async function analyzeUrl(
     }
   }));
 
-  if (!analyses[0].an && !analyses[0].prev) {
+  if (cfg.ai && !analyses[0].an && !analyses[0].prev) {
     throw new UserError("La IA no pudo analizar la noticia. Intenta de nuevo en unos segundos.");
   }
 
   // 6) resumen de la story
   const puntoCiego = computeBlindSpot(rows.map((r) => r.outlet.espectro));
   let summary: StorySummary;
-  try {
+  if (!cfg.ai) {
+    summary = {
+      titulo_neutral: origin.titulo,
+      resumen_neutral: `${rows.length} medios cubren esta noticia. Compara como titula y que destaca cada uno, y revisa en que tramo del espectro se ubican.`,
+      coincidencias: [],
+      diferencias: rows.map((r) => ({ medio: r.outlet.nombre, diferencia: `Titula: "${r.art.titulo}"` })),
+      punto_ciego: puntoCiego,
+    };
+  } else try {
     summary = await generateJson<StorySummary>(cfg, summaryPrompt(rows.map((r, i) => ({
       medio: r.outlet.nombre,
       tramo: bucketOf(r.outlet.espectro),

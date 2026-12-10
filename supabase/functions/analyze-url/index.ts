@@ -33,8 +33,8 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "Metodo no permitido" }, 405);
 
-  const apiKey = Deno.env.get("LLM_API_KEY");
-  if (!apiKey) return json({ error: "Falta configurar LLM_API_KEY en el servidor." }, 500);
+  const apiKey = Deno.env.get("LLM_API_KEY") ?? "";
+  const ai = !!apiKey && Deno.env.get("AI_ENABLED") !== "false";
 
   // Acceso restringido: solo usuarios cuyo email este en ALLOWED_EMAILS (el LLM tiene costo).
   const allowed = (Deno.env.get("ALLOWED_EMAILS") ?? "")
@@ -45,7 +45,7 @@ Deno.serve(async (req) => {
   });
   const { data: who } = token ? await authClient.auth.getUser(token) : { data: { user: null } };
   const email = who.user?.email?.toLowerCase();
-  if (!email || (allowed.length > 0 && !allowed.includes(email))) {
+  if (ai && (!email || (allowed.length > 0 && !allowed.includes(email)))) {
     return json({ error: "Por ahora el analisis con IA esta restringido. Inicia sesion con una cuenta autorizada." }, 403);
   }
 
@@ -68,6 +68,7 @@ Deno.serve(async (req) => {
     const result = await analyzeUrl(
       db,
       {
+        ai,
         apiKey,
         model: Deno.env.get("LLM_MODEL") ??
           (apiKey.startsWith("sk-ant-")

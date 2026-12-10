@@ -66,7 +66,7 @@ export function ArticleCard({ article, isOrigin }: { article: Article; isOrigin?
       </header>
 
       {!an ? (
-        <p className="text-sm text-muted-foreground">Sin análisis de IA para este artículo (no se pudo leer el texto).</p>
+        <p className="text-sm text-muted-foreground">Análisis con IA aún no disponible para este artículo.</p>
       ) : (
         <div className="space-y-3 text-sm">
           <dl className="grid grid-cols-2 gap-2">
