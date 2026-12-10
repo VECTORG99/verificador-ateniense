@@ -54,7 +54,17 @@ Deno.serve(async (req) => {
   try {
     const result = await analyzeUrl(
       db,
-      { apiKey, model: Deno.env.get("LLM_MODEL") ?? "gemini-2.5-flash" },
+      {
+        apiKey,
+        model: Deno.env.get("LLM_MODEL") ??
+          (apiKey.startsWith("gsk_")
+            ? "llama-3.3-70b-versatile"
+            : apiKey.startsWith("sk-or-")
+            ? "google/gemini-2.5-flash"
+            : apiKey.startsWith("sk-")
+            ? "gpt-4o-mini"
+            : "gemini-2.5-flash"),
+      },
       url,
       { embed, log: (s, x) => console.log(`[${Date.now() - t0}ms] ${s}`, x ?? "") },
     );

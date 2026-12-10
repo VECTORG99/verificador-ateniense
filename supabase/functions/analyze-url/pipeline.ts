@@ -1,7 +1,7 @@
 // Orquestacion del analisis: extraccion -> busqueda de cobertura -> analisis IA -> resumen -> upsert.
 // Modulo sin APIs de Deno para poder probarlo tambien con Node.
 import { domainOf, type Extracted, extracto, fetchArticle, normalizeUrl } from "./extract.ts";
-import { type Candidate, generateJson, resolveRedirect, searchRelated } from "./llm.ts";
+import { type Candidate, generateJson, keywords, resolveRedirect, searchNews, searchRelated } from "./llm.ts";
 import { ARTICLE_ANALYSIS_SCHEMA, STORY_SUMMARY_SCHEMA } from "./schemas.ts";
 
 // deno-lint-ignore no-explicit-any
@@ -38,7 +38,7 @@ type Outlet = { id: string; nombre: string; dominio: string; espectro: number | 
 
 const MAX_ARTICLES = 6;
 const BLOCKED_DOMAINS =
-  /(^|\.)(x\.com|twitter\.com|facebook\.com|instagram\.com|youtube\.com|youtu\.be|tiktok\.com|wikipedia\.org|google\.com|linkedin\.com|vertexaisearch\.cloud\.google\.com)$/;
+  /(^|\.)(x\.com|twitter\.com|facebook\.com|instagram\.com|youtube\.com|youtu\.be|tiktok\.com|wikipedia\.org|google\.com|linkedin\.com|msn\.com|yahoo\.com|vertexaisearch\.cloud\.google\.com)$/;
 
 export const OFFICIAL_SOURCES =
   "INE (ine.gob.cl), Banco Central (bcentral.cl / si3.bcentral.cl), Dipres (dipres.gob.cl), BCN (bcn.cl), CEAD (cead.spd.gob.cl), LeyChile (leychile.cl), Servel (servel.cl), CMF (cmfchile.cl)";
@@ -189,7 +189,13 @@ export async function analyzeUrl(
   } catch (e) {
     log("busqueda_fallo", String(e));
   }
-  const resolved = await Promise.all(candidates.slice(0, 14).map(async (c) => {
+  // Complemento sin API key: Bing News (Chile). Prioriza dominios chilenos.
+  const q = keywords(origin.titulo);
+  const news = [...await searchNews(q), ...await searchNews(keywords(origin.titulo, 4))];
+  const cl = news.filter((c) => /\.cl\//.test(c.url + "/") || /cnnchile|elciudadano|emol|biobio/.test(c.url));
+  candidates = [...candidates, ...cl, ...news.filter((c) => !cl.includes(c))];
+  log("busqueda_noticias", { q, n: news.length });
+  const resolved = await Promise.all(candidates.slice(0, 24).map(async (c) => {
     try {
       const u = normalizeUrl(await resolveRedirect(c.url));
       return { ...c, url: u };
