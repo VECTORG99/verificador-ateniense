@@ -1,0 +1,68 @@
+// Edge Function: analyze-url
+// Entrada: { url }. Salida: { story_id, cached }.
+// LLM_API_KEY vive solo en Supabase secrets.
+import { createClient } from "npm:@supabase/supabase-js@2";
+import { analyzeUrl, UserError } from "./pipeline.ts";
+
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...CORS, "Content-Type": "application/json" },
+  });
+}
+
+// Embeddings con el modelo integrado de Edge Functions (gte-small, 384 dims).
+// deno-lint-ignore no-explicit-any
+const SupabaseAI = (globalThis as any).Supabase?.ai;
+// deno-lint-ignore no-explicit-any
+let session: any = null;
+async function embed(text: string): Promise<number[] | null> {
+  if (!SupabaseAI) return null;
+  session ??= new SupabaseAI.Session("gte-small");
+  const out = await session.run(text, { mean_pool: true, normalize: true });
+  return Array.from(out as number[]);
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  if (req.method !== "POST") return json({ error: "Metodo no permitido" }, 405);
+
+  const apiKey = Deno.env.get("LLM_API_KEY");
+  if (!apiKey) return json({ error: "Falta configurar LLM_API_KEY en el servidor." }, 500);
+
+  let url: unknown;
+  try {
+    ({ url } = await req.json());
+  } catch {
+    return json({ error: "Cuerpo invalido" }, 400);
+  }
+  if (typeof url !== "string" || url.length > 2000) return json({ error: "Falta la URL" }, 400);
+
+  const db = createClient(
+    Deno.env.get("SUPABASE_URL")!,
+    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+    { auth: { persistSession: false } },
+  );
+
+  const t0 = Date.now();
+  try {
+    const result = await analyzeUrl(
+      db,
+      { apiKey, model: Deno.env.get("LLM_MODEL") ?? "gemini-2.5-flash" },
+      url,
+      { embed, log: (s, x) => console.log(`[${Date.now() - t0}ms] ${s}`, x ?? "") },
+    );
+    console.log(`[${Date.now() - t0}ms] listo`, result);
+    return json(result);
+  } catch (e) {
+    console.error(e);
+    if (e instanceof UserError) return json({ error: e.message }, 422);
+    return json({ error: "Ocurrio un problema al analizar la noticia. Intenta de nuevo." }, 500);
+  }
+});

@@ -1,58 +1,58 @@
-import { DeployButton } from "@/components/deploy-button";
-import { EnvVarWarning } from "@/components/env-var-warning";
-import { AuthButton } from "@/components/auth-button";
-import { Hero } from "@/components/hero";
-import { ThemeSwitcher } from "@/components/theme-switcher";
-import { ConnectSupabaseSteps } from "@/components/tutorial/connect-supabase-steps";
-import { SignUpUserSteps } from "@/components/tutorial/sign-up-user-steps";
-import { hasEnvVars } from "@/lib/utils";
 import Link from "next/link";
-import { Suspense } from "react";
+import { AnalyzeForm } from "@/components/analyze-form";
+import { createClient } from "@/lib/supabase/server";
+import { hasEnvVars } from "@/lib/utils";
+
+export const dynamic = "force-dynamic";
+
+async function LatestStories() {
+  if (!hasEnvVars) return null;
+  const supabase = await createClient();
+  const { data: stories } = await supabase
+    .from("stories")
+    .select("id, titulo_neutral, created_at, story_articles(count)")
+    .order("created_at", { ascending: false })
+    .limit(10);
+  if (!stories?.length) {
+    return <p className="text-sm text-muted-foreground">Aún no hay noticias analizadas. Sé el primero.</p>;
+  }
+  return (
+    <ul className="divide-y">
+      {stories.map((s) => (
+        <li key={s.id} className="py-3">
+          <Link href={`/story/${s.id}`} className="group block">
+            <p className="font-serif text-lg leading-snug group-hover:underline">{s.titulo_neutral}</p>
+            <p className="text-xs text-muted-foreground">
+              {(s.story_articles as unknown as { count: number }[])?.[0]?.count ?? 0} medios ·{" "}
+              {new Date(s.created_at).toLocaleString("es-CL", { dateStyle: "medium", timeStyle: "short" })}
+            </p>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 export default function Home() {
   return (
-    <main className="min-h-screen flex flex-col items-center">
-      <div className="flex-1 w-full flex flex-col gap-20 items-center">
-        <nav className="w-full flex justify-center border-b border-b-foreground/10 h-16">
-          <div className="w-full max-w-5xl flex justify-between items-center p-3 px-5 text-sm">
-            <div className="flex gap-5 items-center font-semibold">
-              <Link href={"/"}>Next.js Supabase Starter</Link>
-              <div className="flex items-center gap-2">
-                <DeployButton />
-              </div>
-            </div>
-            {!hasEnvVars ? (
-              <EnvVarWarning />
-            ) : (
-              <Suspense>
-                <AuthButton />
-              </Suspense>
-            )}
-          </div>
-        </nav>
-        <div className="flex-1 flex flex-col gap-20 max-w-5xl p-5">
-          <Hero />
-          <main className="flex-1 flex flex-col gap-6 px-4">
-            <h2 className="font-medium text-xl mb-4">Next steps</h2>
-            {hasEnvVars ? <SignUpUserSteps /> : <ConnectSupabaseSteps />}
-          </main>
-        </div>
-
-        <footer className="w-full flex items-center justify-center border-t mx-auto text-center text-xs gap-8 py-16">
-          <p>
-            Powered by{" "}
-            <a
-              href="https://supabase.com/?utm_source=create-next-app&utm_medium=template&utm_term=nextjs"
-              target="_blank"
-              className="font-bold hover:underline"
-              rel="noreferrer"
-            >
-              Supabase
-            </a>
-          </p>
-          <ThemeSwitcher />
-        </footer>
-      </div>
-    </main>
+    <div className="space-y-12 pt-10">
+      <section className="mx-auto max-w-2xl space-y-5 text-center">
+        <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Verificador Ateniense</p>
+        <h1 className="font-serif text-4xl font-bold leading-tight sm:text-5xl">
+          Una noticia, todos los medios, tu criterio.
+        </h1>
+        <p className="text-muted-foreground">
+          Pega el link de una noticia chilena. Buscamos cómo la cubren otros medios, los ubicamos en el
+          espectro y la IA te muestra tono, encuadre, títulos y cifras, siempre con la cita que lo respalda.
+        </p>
+        <AnalyzeForm />
+      </section>
+      <section className="mx-auto max-w-2xl">
+        <h2 className="mb-2 text-sm font-semibold uppercase tracking-wider text-muted-foreground">
+          Últimas noticias analizadas
+        </h2>
+        <LatestStories />
+      </section>
+    </div>
   );
 }
