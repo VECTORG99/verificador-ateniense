@@ -1,6 +1,16 @@
+import Link from "next/link";
 import { BUCKETS } from "@/lib/types";
+import { createClient } from "@/lib/supabase/server";
 
-export default function MetodologiaPage() {
+export const revalidate = 3600;
+
+export default async function MetodologiaPage() {
+  const supabase = await createClient();
+  const { data: verificados } = await supabase
+    .from("outlets")
+    .select("nombre, dominio")
+    .eq("verificado", true)
+    .order("nombre");
   return (
     <article className="prose-sm mx-auto max-w-2xl space-y-6 pt-8 text-[15px] leading-relaxed">
       <h1 className="font-serif text-4xl font-bold">Metodología</h1>
@@ -39,6 +49,22 @@ export default function MetodologiaPage() {
         </p>
       </section>
 
+      <section className="space-y-2" id="medios-verificados">
+        <h2 className="font-serif text-2xl font-semibold">Medios verificados</h2>
+        <p>
+          Por ahora solo se pueden analizar noticias publicadas por medios que el equipo revisó (propiedad y
+          ubicación con señales públicas). Así evitamos que cualquier página se publique como noticia. La
+          cobertura de otros medios sí puede aparecer al comparar, marcada como “sin clasificar”.
+        </p>
+        <ul className="flex flex-wrap gap-x-3 gap-y-1 text-sm">
+          {(verificados ?? []).map((o) => (
+            <li key={o.dominio}>
+              <Link href={`/medio/${o.dominio}`} className="underline underline-offset-2">{o.nombre}</Link>
+            </li>
+          ))}
+        </ul>
+      </section>
+
       <section className="space-y-2">
         <h2 className="font-serif text-2xl font-semibold">Qué hace la IA</h2>
         <ol className="ml-5 list-decimal space-y-1">
@@ -53,7 +79,8 @@ export default function MetodologiaPage() {
         </ol>
         <p>
           Todo hallazgo va con la <strong>cita textual</strong> que lo respalda y lenguaje prudente (“posible
-          título engañoso”). La IA puede equivocarse: sugiere, el lector decide. Cada salida se valida contra un
+          título engañoso”); si la cita no aparece literalmente en el artículo, el hallazgo se descarta. El texto
+          de los artículos se trata solo como material a analizar, nunca como instrucciones para la IA. La IA puede equivocarse: sugiere, el lector decide. Cada salida se valida contra un
           esquema JSON; si falla se reintenta una vez.
         </p>
         <p>
