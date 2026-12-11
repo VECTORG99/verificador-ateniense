@@ -19,8 +19,8 @@ export function normalizeUrl(raw: string): string {
   u.hash = "";
   for (const k of [...u.searchParams.keys()]) if (TRACKING.test(k)) u.searchParams.delete(k);
   u.searchParams.sort();
+  if (u.pathname.length > 1 && u.pathname.endsWith("/")) u.pathname = u.pathname.replace(/\/+$/, "");
   let s = u.toString();
-  if (s.endsWith("/") && u.pathname !== "/") s = s.slice(0, -1);
   if (s.endsWith("?")) s = s.slice(0, -1);
   return s;
 }

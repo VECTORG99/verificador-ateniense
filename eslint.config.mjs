@@ -10,7 +10,13 @@ const compat = new FlatCompat({
 });
 
 const eslintConfig = [
+  { ignores: [".next/**", "node_modules/**", "next-env.d.ts", ".vercel/**"] },
   ...compat.extends("next/core-web-vitals", "next/typescript"),
+  {
+    // Codigo Deno de Edge Functions: tipos de supabase-js/Supabase.ai sin declaraciones locales.
+    files: ["supabase/functions/**/*.ts"],
+    rules: { "@typescript-eslint/no-explicit-any": "off" },
+  },
 ];
 
 export default eslintConfig;
