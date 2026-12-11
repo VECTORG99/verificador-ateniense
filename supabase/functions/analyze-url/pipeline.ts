@@ -366,9 +366,9 @@ export async function analyzeUrl(
     }
   }
 
-  // Agrupacion: si estos articulos ya pertenecen a una story reciente (por URL o por similitud
-  // semantica del embedding), sumamos los articulos a esa story en vez de duplicarla.
-  const existing = await findExistingStory(db, articleIds, originEmbedding, log);
+  // Agrupacion: si el articulo original es la misma noticia que el origen de una story reciente
+  // (similitud de embedding), sumamos los articulos a esa story en vez de duplicarla.
+  const existing = await findExistingStory(db, originEmbedding, log);
   if (existing) {
     await db.from("story_articles").upsert(
       articleIds.map((id) => ({ story_id: existing, article_id: id, es_origen: false })),
@@ -401,37 +401,29 @@ export async function analyzeUrl(
   return { story_id: story.id, cached: false };
 }
 
+/**
+ * Story existente para la misma noticia: solo por similitud del embedding del articulo original contra el
+ * ORIGEN de stories recientes (>= 0.88, 4 dias). Compartir un articulo relacionado no basta: encadenaba
+ * hechos distintos. Sin embedding no se agrupa (preferimos duplicar a mezclar).
+ */
 export async function findExistingStory(
   db: Db,
-  articleIds: string[],
   embedding: number[] | null,
   log: Log,
 ): Promise<string | null> {
-  const since = new Date(Date.now() - 4 * 86400_000).toISOString();
-  if (articleIds.length) {
-    const { data } = await db.from("story_articles")
-      .select("story_id, stories!inner(created_at)")
-      .in("article_id", articleIds)
-      .gte("stories.created_at", since);
-    const counts = new Map<string, number>();
-    for (const r of data ?? []) counts.set(r.story_id, (counts.get(r.story_id) ?? 0) + 1);
-    const best = [...counts.entries()].sort((a, b) => b[1] - a[1])[0];
-    if (best) {
-      log("story_por_url", best);
-      return best[0];
-    }
+  if (!embedding) return null;
+  const { data, error } = await db.rpc("match_story", {
+    query_embedding: JSON.stringify(embedding),
+    min_similarity: 0.88,
+    window_days: 4,
+  });
+  if (error) {
+    log("match_story_error", error.message);
+    return null;
   }
-  if (embedding) {
-    const { data, error } = await db.rpc("match_story", {
-      query_embedding: JSON.stringify(embedding),
-      min_similarity: 0.88,
-      window_days: 4,
-    });
-    if (error) log("match_story_error", error.message);
-    if (data?.[0]) {
-      log("story_por_embedding", data[0]);
-      return data[0].story_id;
-    }
+  if (data?.[0]) {
+    log("story_por_embedding", data[0]);
+    return data[0].story_id;
   }
   return null;
 }
