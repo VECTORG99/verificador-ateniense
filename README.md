@@ -53,10 +53,15 @@ Detalle en `/metodologia`.
 
 ## Desarrollo local
 
+Antes de contribuir (personas o agentes), lee [`AGENTS.md`](AGENTS.md): el repo sigue
+[A-Dev](https://github.com/scanalesespinoza/adev) y todo cambio entra por pull request con CI en verde
+(`pnpm lint`, `pnpm test`, `pnpm build`).
+
 ```bash
 pnpm install
 cp .env.example .env.local   # NEXT_PUBLIC_SUPABASE_URL y NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
 pnpm dev
+pnpm test
 ```
 
 Supabase:
