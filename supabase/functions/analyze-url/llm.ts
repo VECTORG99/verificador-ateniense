@@ -108,14 +108,35 @@ function openaiBase(key: string): string {
   return "https://api.openai.com/v1";
 }
 
+// Modelo gratuito de respaldo en OpenRouter si el principal falla por creditos/limite.
+const OPENROUTER_FALLBACK = "meta-llama/llama-3.3-70b-instruct:free";
+
 async function callOpenAI(cfg: Cfg, prompt: string, schema: JsonSchema, timeoutMs: number): Promise<string> {
+  try {
+    return await callOpenAIOnce(cfg, prompt, schema, timeoutMs);
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    if (cfg.apiKey.startsWith("sk-or-") && cfg.model !== OPENROUTER_FALLBACK && /LLM (402|429|404|400)/.test(msg)) {
+      return await callOpenAIOnce({ ...cfg, model: OPENROUTER_FALLBACK }, prompt, schema, timeoutMs);
+    }
+    throw e;
+  }
+}
+
+async function callOpenAIOnce(cfg: Cfg, prompt: string, schema: JsonSchema, timeoutMs: number): Promise<string> {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
     const res = await fetch(`${openaiBase(cfg.apiKey)}/chat/completions`, {
       method: "POST",
       signal: ctrl.signal,
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${cfg.apiKey}` },
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${cfg.apiKey}`,
+        // Identificacion de la app en OpenRouter
+        "HTTP-Referer": "https://verificador-ateniense.vercel.app",
+        "X-Title": "Verificador Ateniense",
+      },
       body: JSON.stringify({
         model: cfg.model,
         temperature: 0.2,
