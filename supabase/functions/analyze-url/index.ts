@@ -2,7 +2,7 @@
 // Entrada: { url }. Salida: { story_id, cached }.
 // LLM_API_KEY vive solo en Supabase secrets.
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { analyzeUrl, UserError } from "./pipeline.ts";
+import { analyzeUrl, UserError } from "../_shared/pipeline.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
