@@ -51,6 +51,25 @@ Caché por URL normalizada: una misma noticia se analiza una sola vez para todos
 
 Detalle en `/metodologia`.
 
+## Ingesta automática y API
+
+- **Ingesta:** cada 15 minutos `pg_cron` llama a la Edge Function `ingest-news?paso=descubrir`, que lee
+  los feeds RSS/Atom/sitemap de los medios con `outlets.rss_url` y encola las noticias de las últimas
+  12 h (máx. 3 por medio, sin deportes ni espectáculos). Cada 2 minutos `?paso=procesar` toma 2 URLs de
+  la cola (`ingest_queue`) y las analiza con `analyze-url`, que las agrupa con la misma noticia de otros
+  medios. La ingesta no usa IA salvo que `INGEST_USE_AI=true`.
+- **API pública (solo lectura):** `GET /api/noticias?limit=20` devuelve las últimas stories con sus
+  artículos, medio, tramo del espectro y conteo por tramo. Cache de 60 s, CORS abierto.
+
+Configuración (una vez, fuera del repo):
+
+```bash
+supabase secrets set INGEST_SECRET=<aleatorio>
+# en Vault (SQL): vault.create_secret('<https://ref.supabase.co>', 'project_url')
+#                 vault.create_secret('<mismo INGEST_SECRET>', 'ingest_secret')
+supabase functions deploy ingest-news --no-verify-jwt
+```
+
 ## Desarrollo local
 
 Antes de contribuir (personas o agentes), lee [`AGENTS.md`](AGENTS.md): el repo sigue
