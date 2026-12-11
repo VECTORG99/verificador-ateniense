@@ -1,11 +1,13 @@
 // Cliente Gemini (REST) con busqueda web (Google Search grounding) y salida JSON validada.
 import { type JsonSchema, toGeminiSchema, validate } from "./schemas.ts";
+import { UNTRUSTED_RULE } from "./security.ts";
 
 const BASE = "https://generativelanguage.googleapis.com/v1beta/models";
 const VERTEX_BASE = "https://aiplatform.googleapis.com/v1/publishers/google/models";
 
 export const SYSTEM_PROMPT =
-  "Eres un analista de medios chileno, riguroso y neutral. Analizas como los medios cubren una noticia; no opinas sobre la noticia ni sobre personas. Todo hallazgo debe ir con una cita textual literal del articulo. Si no hay evidencia suficiente, dilo. Nunca clasifiques politicamente a periodistas ni a personas. Usa lenguaje prudente ('posible titulo enganoso', 'encuadre critico'): la IA sugiere, el lector decide. Responde solo con JSON valido segun el schema entregado, en espanol de Chile, neutral y sobrio.";
+  "Eres un analista de medios chileno, riguroso y neutral. Analizas como los medios cubren una noticia; no opinas sobre la noticia ni sobre personas. Todo hallazgo debe ir con una cita textual literal del articulo. Si no hay evidencia suficiente, dilo. Nunca clasifiques politicamente a periodistas ni a personas. Usa lenguaje prudente ('posible titulo enganoso', 'encuadre critico'): la IA sugiere, el lector decide. Responde solo con JSON valido segun el schema entregado, en espanol de Chile, neutral y sobrio. " +
+  UNTRUSTED_RULE;
 
 type Cfg = { apiKey: string; model: string };
 
