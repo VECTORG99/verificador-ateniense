@@ -9,7 +9,7 @@ export type Bucket =
 export const BUCKETS: { id: Bucket; label: string; short: string; color: string; text: string }[] = [
   { id: "izquierda", label: "Izquierda", short: "Izq", color: "#2f6b6f", text: "#ffffff" },
   { id: "centro_izquierda", label: "Centro-izquierda", short: "C-Izq", color: "#6fa3a3", text: "#0b1f20" },
-  { id: "centro", label: "Centro", short: "Centro", color: "#c9c2b4", text: "#1f1b14" },
+  { id: "centro", label: "Centro / neutral", short: "Centro", color: "#c9c2b4", text: "#1f1b14" },
   { id: "centro_derecha", label: "Centro-derecha", short: "C-Der", color: "#dfa86c", text: "#2a1a08" },
   { id: "derecha", label: "Derecha", short: "Der", color: "#a85f33", text: "#ffffff" },
   { id: "sin_clasificar", label: "Sin clasificar", short: "S/C", color: "#9ca3af", text: "#111827" },

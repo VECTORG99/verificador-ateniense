@@ -241,6 +241,20 @@ export async function analyzeUrl(
       outlet = created as Outlet;
       outlets.push(outlet);
     }
+    {
+      if (outlet && outlet.espectro === null && cfg.apiKey) {
+        const c = await classifyOutlet(cfg, outlet, art.titulo);
+        if (c) {
+          await db.from("outlets").update({
+            espectro: c.espectro,
+            espectro_senales: c.senales?.length ? c.senales : [{ tipo: "sin_dato", detalle: "La IA no encontro senales suficientes", fuente: "—" }],
+            ...(c.propietario ? { propietario: c.propietario } : {}),
+            ...(c.tipo_propiedad ? { tipo_propiedad: c.tipo_propiedad } : {}),
+          }).eq("id", outlet.id);
+          outlet.espectro = c.espectro;
+        }
+      }
+    }
     let authorId: string | null = null;
     const autor = cleanAuthor(art.autor, outlet.nombre, art.dominio);
     if (autor) {
@@ -362,3 +376,43 @@ export async function analyzeUrl(
 }
 
 export class UserError extends Error {}
+
+const OUTLET_SCHEMA = {
+  type: "object",
+  required: ["espectro", "senales"],
+  properties: {
+    espectro: { type: ["number", "null"] },
+    propietario: { type: ["string", "null"] },
+    tipo_propiedad: {
+      type: ["string", "null"],
+      enum: ["conglomerado", "familia/individuo", "estatal", "independiente", "universitario", "otro", null] as unknown as string[],
+    },
+    senales: {
+      type: "array",
+      items: {
+        type: "object",
+        required: ["tipo", "detalle"],
+        properties: { tipo: { type: "string" }, detalle: { type: "string" }, fuente: { type: "string" } },
+      },
+    },
+  },
+};
+
+/** Clasifica un MEDIO desconocido (nunca personas) en el espectro -2..+2 con senales explicitas. */
+export async function classifyOutlet(
+  cfg: Cfg,
+  o: { nombre: string; dominio: string },
+  ejemploTitulo: string,
+): Promise<{ espectro: number | null; propietario?: string | null; tipo_propiedad?: string | null; senales: { tipo: string; detalle: string; fuente?: string }[] } | null> {
+  if (!cfg.apiKey) return null;
+  const prompt = `Clasifica el MEDIO DE COMUNICACION chileno "${o.nombre}" (${o.dominio}) en el espectro politico de su linea editorial: -2 izquierda, -1 centro-izquierda, 0 centro o neutral/generalista, +1 centro-derecha, +2 derecha (puedes usar medios puntos). Basate solo en informacion publica: propiedad, linea editorial declarada, trayectoria conocida. Si no conoces el medio con suficiente certeza responde espectro null. Nunca clasifiques personas. Entrega 1 a 3 senales que justifiquen la ubicacion (tipo: propiedad | linea_declarada | estimacion) e indica en fuente "Estimacion IA (${cfg.model}), revisable". Ejemplo de titular reciente del medio: "${ejemploTitulo}".`;
+  try {
+    const r = await generateJson<{ espectro: number | null; propietario?: string | null; tipo_propiedad?: string | null; senales: { tipo: string; detalle: string; fuente?: string }[] }>(
+      cfg, prompt, OUTLET_SCHEMA as never, 15000,
+    );
+    if (typeof r.espectro === "number") r.espectro = Math.max(-2, Math.min(2, Math.round(r.espectro * 2) / 2));
+    return r;
+  } catch {
+    return null;
+  }
+}
