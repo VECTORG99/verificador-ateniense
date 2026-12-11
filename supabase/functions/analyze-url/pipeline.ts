@@ -223,6 +223,11 @@ export async function analyzeUrl(
   const related = fetched
     .filter((e): e is Extracted => !!e && !!e.titulo && e.texto.length >= 200)
     .filter((e) => e.dominio !== origin.dominio)
+    .filter((e) => {
+      const ok = isSameStory(origin, e);
+      if (!ok) log("descartado_no_relacionado", e.url);
+      return ok;
+    })
     .slice(0, MAX_ARTICLES - 1);
 
   const all = [origin, ...related];
@@ -432,6 +437,43 @@ export async function findExistingStory(
 }
 
 export class UserError extends Error {}
+
+const RELEVANCE_STOP = new Set(
+  ("este esta estos estas ese esa eso aquel sobre entre desde hasta tras ante bajo segun como cuando donde " +
+    "porque pero tambien solo mas menos muy todo toda todos todas otro otra otros otras cada mismo misma " +
+    "puede pueden sera seria fueron habia tiene tienen hace hizo dijo dice senalo afirmo aseguro indico " +
+    "chile chileno chilena nacional noticias video videos foto fotos ultima hora este lunes martes miercoles " +
+    "jueves viernes sabado domingo ayer manana hoy ano anos dias tras luego antes despues").split(" "),
+);
+
+function norm(s: string): string {
+  return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+}
+
+/** Terminos significativos (>= 4 letras, sin stopwords) de un texto. */
+export function significantTerms(text: string): Set<string> {
+  return new Set(
+    norm(text)
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w.length >= 4 && !RELEVANCE_STOP.has(w)),
+  );
+}
+
+/**
+ * Heuristica sin IA para no mezclar hechos distintos: fecha a +-4 dias (si ambas existen) y al menos
+ * 3 terminos significativos compartidos entre titulo + primer tramo del cuerpo.
+ */
+export function isSameStory(a: Pick<Extracted, "titulo" | "texto" | "publicado_en">, b: Pick<Extracted, "titulo" | "texto" | "publicado_en">): boolean {
+  if (a.publicado_en && b.publicado_en) {
+    const diff = Math.abs(new Date(a.publicado_en).getTime() - new Date(b.publicado_en).getTime());
+    if (diff > 4 * 86400_000) return false;
+  }
+  const ta = significantTerms(`${a.titulo} ${a.texto.slice(0, 600)}`);
+  const tb = significantTerms(`${b.titulo} ${b.texto.slice(0, 600)}`);
+  let shared = 0;
+  for (const t of ta) if (tb.has(t)) shared++;
+  return shared >= 3;
+}
 
 const OUTLET_SCHEMA = {
   type: "object",
