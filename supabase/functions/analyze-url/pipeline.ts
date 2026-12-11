@@ -324,10 +324,12 @@ export async function analyzeUrl(
   // 7) persistir
   log("guardando");
   const articleIds: string[] = [];
+  let originEmbedding: number[] | null = null;
   for (let i = 0; i < rows.length; i++) {
     const { art, outlet, authorId } = rows[i];
     const ext = extracto(art);
     const embedding = opts.embed ? await opts.embed(`${art.titulo}\n${ext}`).catch(() => null) : null;
+    if (i === 0) originEmbedding = embedding;
     const { data: a, error } = await db.from("articles").upsert({
       url: art.url,
       outlet_id: outlet.id,
@@ -359,6 +361,25 @@ export async function analyzeUrl(
     }
   }
 
+  // Agrupacion: si estos articulos ya pertenecen a una story reciente (por URL o por similitud
+  // semantica del embedding), sumamos los articulos a esa story en vez de duplicarla.
+  const existing = await findExistingStory(db, articleIds, originEmbedding, log);
+  if (existing) {
+    await db.from("story_articles").upsert(
+      articleIds.map((id) => ({ story_id: existing, article_id: id, es_origen: false })),
+      { onConflict: "story_id,article_id", ignoreDuplicates: true },
+    );
+    if (cfg.ai && summary.resumen_neutral) {
+      await db.from("stories").update({
+        titulo_neutral: summary.titulo_neutral,
+        resumen_neutral: limitWords(summary.resumen_neutral, 120),
+        coincidencias: summary.coincidencias,
+        diferencias: summary.diferencias,
+      }).eq("id", existing);
+    }
+    return { story_id: existing, cached: false };
+  }
+
   const { data: story, error: sErr } = await db.from("stories").insert({
     titulo_neutral: summary.titulo_neutral,
     resumen_neutral: limitWords(summary.resumen_neutral, 120),
@@ -373,6 +394,41 @@ export async function analyzeUrl(
     articleIds.map((id, i) => ({ story_id: story.id, article_id: id, es_origen: i === 0 })),
   );
   return { story_id: story.id, cached: false };
+}
+
+export async function findExistingStory(
+  db: Db,
+  articleIds: string[],
+  embedding: number[] | null,
+  log: Log,
+): Promise<string | null> {
+  const since = new Date(Date.now() - 4 * 86400_000).toISOString();
+  if (articleIds.length) {
+    const { data } = await db.from("story_articles")
+      .select("story_id, stories!inner(created_at)")
+      .in("article_id", articleIds)
+      .gte("stories.created_at", since);
+    const counts = new Map<string, number>();
+    for (const r of data ?? []) counts.set(r.story_id, (counts.get(r.story_id) ?? 0) + 1);
+    const best = [...counts.entries()].sort((a, b) => b[1] - a[1])[0];
+    if (best) {
+      log("story_por_url", best);
+      return best[0];
+    }
+  }
+  if (embedding) {
+    const { data, error } = await db.rpc("match_story", {
+      query_embedding: JSON.stringify(embedding),
+      min_similarity: 0.88,
+      window_days: 4,
+    });
+    if (error) log("match_story_error", error.message);
+    if (data?.[0]) {
+      log("story_por_embedding", data[0]);
+      return data[0].story_id;
+    }
+  }
+  return null;
 }
 
 export class UserError extends Error {}
