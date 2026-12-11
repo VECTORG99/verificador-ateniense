@@ -1,5 +1,6 @@
 // Lectura de feeds de medios (RSS 2.0, Atom y Google News sitemap). Sin APIs de Deno: testeable con Node.
 import { decodeEntities, normalizeUrl } from "./extract.ts";
+export { safeEqual } from "./security.ts";
 
 export type FeedItem = { url: string; titulo: string; publicado_en: string | null };
 
@@ -74,12 +75,4 @@ export function selectItems(
     })
     .sort((a, b) => (b.publicado_en ?? "").localeCompare(a.publicado_en ?? ""))
     .slice(0, opts.porMedio);
-}
-
-/** Comparacion en tiempo constante para secretos compartidos. */
-export function safeEqual(a: string, b: string): boolean {
-  if (!a || !b || a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return diff === 0;
 }

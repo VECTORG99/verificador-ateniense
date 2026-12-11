@@ -1,4 +1,5 @@
 // Descarga y extraccion de articulos (sin dependencias, regex + JSON-LD).
+import { safeFetch } from "./security.ts";
 
 export type Extracted = {
   url: string;
@@ -102,7 +103,25 @@ function authorName(a: unknown): string | null {
   return null;
 }
 
+/**
+ * URL canonica declarada por la pagina (<link rel=canonical> u og:url), solo si es del mismo dominio.
+ * Evita que variantes como ?x=1 de la misma nota se analicen y guarden como articulos distintos.
+ */
+export function canonicalUrl(html: string, url: string): string {
+  const href = html.match(/<link[^>]+rel=["']canonical["'][^>]*href=["']([^"']+)["']/i)?.[1] ??
+    html.match(/<link[^>]+href=["']([^"']+)["'][^>]*rel=["']canonical["']/i)?.[1] ??
+    meta(html, ["og:url"]);
+  if (!href) return url;
+  try {
+    const c = normalizeUrl(new URL(decodeEntities(href), url).toString());
+    return domainOf(c) === domainOf(url) && new URL(c).pathname.length > 1 ? c : url;
+  } catch {
+    return url;
+  }
+}
+
 export function extractFromHtml(html: string, url: string): Extracted {
+  url = canonicalUrl(html, url);
   const ld = ldNodes(html).find(isArticle);
   const titulo =
     (ld?.headline as string | undefined) ??
@@ -153,9 +172,8 @@ export async function fetchArticle(url: string, timeoutMs = 15000): Promise<Extr
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
-    const res = await fetch(url, {
+    const res = await safeFetch(url, {
       signal: ctrl.signal,
-      redirect: "follow",
       headers: {
         "User-Agent":
           "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
@@ -165,7 +183,8 @@ export async function fetchArticle(url: string, timeoutMs = 15000): Promise<Extr
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const html = await res.text();
-    return extractFromHtml(html, normalizeUrl(res.url || url));
+    const finalUrl = (res as Response & { finalUrl?: string }).finalUrl || res.url || url;
+    return extractFromHtml(html, normalizeUrl(finalUrl));
   } finally {
     clearTimeout(t);
   }
