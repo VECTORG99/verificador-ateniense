@@ -1,7 +1,7 @@
-# Reglas de seguridad del proyecto (propuesta para AGENTS.md)
+# Reglas de seguridad del proyecto: detalle y motivos
 
-Estas reglas estan pensadas para entrar en `AGENTS.md`, seccion "Reglas de seguridad (no negociables)". Ese
-cambio necesita la aprobacion del dueno del repo. Mientras tanto, este archivo es la referencia.
+`AGENTS.md` (seccion "Reglas de seguridad") contiene el resumen obligatorio; este archivo explica cada regla
+y el hallazgo que la origino.
 
 Origen: auditoria de diciembre 2026 con las skills de Red Hat Product Security
 ([`RedHatProductSecurity/prodsec-skills`](https://github.com/RedHatProductSecurity/prodsec-skills), commit
