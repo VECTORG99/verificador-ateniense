@@ -26,7 +26,9 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           <main className="mx-auto w-full max-w-6xl px-4 pb-16">{children}</main>
           <footer className="mx-auto max-w-6xl border-t px-4 py-8 text-xs text-muted-foreground">
             Ateniense sugiere; tú decides. Solo mostramos título, extracto breve y análisis propio, con
-            enlace al original. Clasificamos medios y artículos, nunca personas.
+            enlace al original. Clasificamos medios y artículos, nunca personas.{" "}
+            <a href="/privacidad" className="underline underline-offset-2">Privacidad</a> ·{" "}
+            <a href="/metodologia" className="underline underline-offset-2">Metodología</a>
           </footer>
         </ThemeProvider>
       </body>
